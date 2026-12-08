@@ -1,1 +1,186 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Exam Manager</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:#f4f5f7;color:#222;
+font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+main{max-width:600px;margin:auto}
+h1{font-size:25px}
+.card{background:white;padding:20px;border-radius:16px;
+margin:16px 0;box-shadow:0 2px 8px #0000000a}
+button{border:0;border-radius:10px;padding:14px;
+font-size:16px;background:#2459a6;color:white;width:100%;
+margin-top:10px}
+button:disabled{background:#aaa}
+textarea{width:100%;height:180px;padding:12px;
+border:1px solid #ccc;border-radius:10px;font-size:14px}
+.answer{display:flex;gap:12px}
+.answer button{flex:1;font-size:22px}
+.small{color:#777;font-size:13px}
+#result{font-weight:bold;margin-top:15px}
+</style>
+</head>
+<body>
+<main>
+<h1>Exam Manager</h1>
+<p class="small">Offline Mechanical Engineering Quiz</p>
+
+<section class="card" id="home">
+<h2>問題データ</h2>
+<p id="count">登録問題：0問</p>
+<textarea id="csv" placeholder="No.,問題,解答&#10;1,問題文,○"></textarea>
+<button onclick="importCSV()">問題を読み込んで保存</button>
+<p class="small">CSV形式：No.,問題,解答（○または×）</p>
+<button onclick="startQuiz()">試験を開始する</button>
+</section>
+
+<section class="card" id="quiz" hidden>
+<p id="progress"></p>
+<h2 id="question"></h2>
+<div class="answer">
+<button onclick="answer('○')">○</button>
+<button onclick="answer('×')">×</button>
+</div>
+<div id="result"></div>
+<button id="next" onclick="nextQuestion()" disabled>次の問題へ</button>
+</section>
+
+<section class="card" id="finish" hidden>
+<h2>試験終了</h2>
+<h1 id="score"></h1>
+<p id="summary"></p>
+<button onclick="showReview()">間違えた問題を確認</button>
+<button onclick="location.reload()">ホームに戻る</button>
+<div id="review"></div>
+</section>
+</main>
+
+<script>
+let questions=[];
+let quiz=[];
+let index=0;
+let answers=[];
+
+function parseCSV(text){
+ const rows=[];
+ let row=[],field="",quoted=false;
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(quoted){
+   if(c==='"'&&text[i+1]==='"'){field+='"';i++}
+   else if(c==='"')quoted=false;
+   else field+=c;
+  }else{
+   if(c==='"')quoted=true;
+   else if(c===','){row.push(field);field=""}
+   else if(c==='\n'){
+    row.push(field);rows.push(row);row=[];field="";
+   }else if(c!=='\r')field+=c;
+  }
+ }
+ row.push(field);
+ if(row.some(v=>v.trim()!==""))rows.push(row);
+ return rows;
+}
+
+function importCSV(){
+ const rows=parseCSV(document.getElementById("csv").value.trim());
+ const data=[];
+ for(const r of rows){
+  if(r[0].trim()==="No.")continue;
+  if(r.length<3)continue;
+  const no=Number(r[0]);
+  const answer=r[r.length-1].trim();
+  const question=r.slice(1,-1).join(",").trim();
+  if(Number.isFinite(no)&&question&&(answer==="○"||answer==="×")){
+   data.push({no,question,answer});
+  }
+ }
+ if(!data.length){alert("有効な問題が見つかりません。CSVを確認してください。");return}
+ questions=data;
+ localStorage.setItem("examQuestions",JSON.stringify(questions));
+ updateCount();
+ alert(data.length+"問を保存しました。");
+}
+
+function updateCount(){
+ document.getElementById("count").textContent=
+ "登録問題："+questions.length+"問";
+}
+
+function startQuiz(){
+ if(!questions.length){alert("先に問題データを読み込んでね。");return}
+ quiz=[...questions].sort(()=>Math.random()-.5);
+ index=0;answers=[];
+ document.getElementById("home").hidden=true;
+ document.getElementById("finish").hidden=true;
+ document.getElementById("quiz").hidden=false;
+ showQuestion();
+}
+
+function showQuestion(){
+ const q=quiz[index];
+ document.getElementById("progress").textContent=
+ (index+1)+" / "+quiz.length;
+ document.getElementById("question").textContent=q.question;
+ document.getElementById("result").textContent="";
+ document.getElementById("next").disabled=true;
+ document.querySelectorAll(".answer button").forEach(b=>b.disabled=false);
+}
+
+function answer(value){
+ const q=quiz[index];
+ const correct=value===q.answer;
+ answers[index]={...q,user:value,correct};
+ document.getElementById("result").textContent=
+ correct?"正解！":"不正解。正解は "+q.answer;
+ document.querySelectorAll(".answer button").forEach(b=>b.disabled=true);
+ const next=document.getElementById("next");
+ next.disabled=false;
+ next.textContent=index===quiz.length-1?"結果を見る":"次の問題へ";
+}
+
+function nextQuestion(){
+ if(!answers[index])return;
+ index++;
+ if(index>=quiz.length){finishQuiz();return}
+ showQuestion();
+}
+
+function finishQuiz(){
+ document.getElementById("quiz").hidden=true;
+ document.getElementById("finish").hidden=false;
+ const correct=answers.filter(a=>a.correct).length;
+ document.getElementById("score").textContent=
+ correct+" / "+quiz.length+"問正解";
+ document.getElementById("summary").textContent=
+ "正答率："+Math.round(correct/quiz.length*100)+"%";
+}
+
+function showReview(){
+ const wrong=answers.filter(a=>!a.correct);
+ const area=document.getElementById("review");
+ area.innerHTML="";
+ if(!wrong.length){area.textContent="全問正解！";return}
+ wrong.forEach(q=>{
+  const p=document.createElement("p");
+  p.textContent="No."+q.no+"："+q.question+
+  "（あなたの回答："+q.user+"／正解："+q.answer+"）";
+  area.appendChild(p);
+ });
+}
+
+const saved=localStorage.getItem("examQuestions");
+if(saved){
+ try{questions=JSON.parse(saved)}catch(e){}
+}
+updateCount();
+</script>
+</body>
+</html>
 
