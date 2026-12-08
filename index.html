@@ -236,6 +236,14 @@ try{
  if(p)progressData=JSON.parse(p);
 }catch(e){}
 renderHome();
+ <link rel="manifest" href="./manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js");
+  });
+}
+</script>
 </script>
 </body>
 </html>
